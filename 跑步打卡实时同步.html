@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>跑步打卡表 · 当天可改 + 管理员全权限</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            background: #eef2f7;
+            margin: 0;
+            padding: 16px;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+        }
+        .container {
+            max-width: 100%;
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            padding: 20px 16px 30px 16px;
+            overflow-x: auto;
+        }
+        h1 { margin: 0 0 6px; font-size: 1.8rem; color: #1e466e; }
+        .sub {
+            color: #4a6f8f;
+            border-left: 4px solid #f97316;
+            padding-left: 12px;
+            margin-bottom: 20px;
+            font-size: 0.9rem;
+        }
+        .encouragement {
+            background: linear-gradient(135deg, #fef9e6, #fff4e0);
+            padding: 12px 20px;
+            border-radius: 40px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-size: 1.1rem;
+            font-weight: 500;
+            color: #b45f06;
+        }
+        .toolbar {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+            align-items: center;
+        }
+        button {
+            background: #1e466e;
+            border: none;
+            color: white;
+            padding: 8px 18px;
+            border-radius: 40px;
+            font-weight: 600;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        button:hover { background: #0f3657; }
+        .btn-excel { background: #2b6e3c; }
+        .btn-excel:hover { background: #1e562c; }
+        .btn-reset { background: #9c4221; }
+        .btn-admin { background: #6c757d; }
+        .btn-admin.active { background: #d9534f; }
+        .save-hint {
+            font-size: 12px;
+            color: #2d6a4f;
+            background: #e9f5eb;
+            padding: 4px 12px;
+            border-radius: 30px;
+        }
+        .mode-badge {
+            font-size: 12px;
+            background: #e2e3e5;
+            padding: 4px 12px;
+            border-radius: 30px;
+            font-weight: normal;
+        }
+        .fold-header {
+            background: #eef2fa;
+            padding: 10px 16px;
+            margin-top: 24px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            border-radius: 40px;
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: bold;
+            user-select: none;
+        }
+        .fold-header:hover { background: #e2e8f0; }
+        .fold-content { overflow-x: auto; margin-bottom: 20px; }
+        .fold-content.collapsed { display: none; }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            font-size: 13px;
+        }
+        th, td {
+            border: 1px solid #cbd5e1;
+            padding: 8px 5px;
+            text-align: center;
+            vertical-align: middle;
+        }
+        th {
+            background: #eef2fa;
+            font-weight: 700;
+            color: #1e3a5f;
+        }
+        .name-col {
+            background: #f8fafc;
+            font-weight: 800;
+            color: #0c4e6e;
+            position: sticky;
+            left: 0;
+            z-index: 2;
+        }
+        .run-input {
+            width: 65px;
+            text-align: center;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 6px 0;
+            font-size: 12px;
+        }
+        .run-input:disabled {
+            background-color: #f0f0f0;
+            color: #999;
+            cursor: not-allowed;
+        }
+        .td-invalid { background-color: #ffe0df !important; }
+        .invalid-badge {
+            background: #b91c1c;
+            color: white;
+            font-size: 10px;
+            font-weight: bold;
+            padding: 2px 6px;
+            border-radius: 20px;
+            margin-left: 6px;
+            white-space: nowrap;
+        }
+        .stat-cell { background: #f0f6ff; font-weight: 600; }
+        .fine-cell { background: #fff0e6; color: #c2410c; font-weight: 700; }
+        .total-fine { background: #ffe6e5; color: #b91c1c; font-weight: 700; }
+        footer {
+            margin-top: 24px;
+            font-size: 12px;
+            color: #5c6f87;
+            border-top: 1px solid #e2e8f0;
+            padding-top: 16px;
+            text-align: center;
+        }
+        .disabled-note {
+            font-size: 12px;
+            color: #d9534f;
+            margin-left: 12px;
+        }
+    </style>
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+    <!-- SheetJS -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<div class="container">
+    <h1>🏃 八人跑步打卡表 · 当天可改 + 管理员全权限</h1>
+    <div class="sub">📅 2026.5.4 ~ 8.31 · 每周≥3次(≥3km) · 缺1次罚¥250 · 多人实时编辑</div>
+    <div class="encouragement" id="encouragement">🏅 每一步都算数，坚持就是胜利！</div>
+    <div class="toolbar">
+        <button id="exportExcelBtn" class="btn-excel">📎 导出Excel文件</button>
+        <button id="resetAllBtn" class="btn-reset">🗑️ 重置全部数据（需管理员密码）</button>
+        <button id="adminLoginBtn" class="btn-admin">👑 管理员登录</button>
+        <span id="modeDisplay" class="mode-badge">👤 普通用户模式（仅可修改今天）</span>
+        <span class="save-hint">✨ 所有修改实时同步</span>
+    </div>
+    <div style="overflow-x: auto;">
+        <table id="mainTable">
+            <thead id="tableHead"></thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+
+    <!-- 每周汇总（可折叠） -->
+    <div>
+        <div class="fold-header" id="weeklyFold">📆 每周汇总（有效次数/罚款）▼</div>
+        <div id="weeklyContent" class="fold-content">
+            <table id="weeklyTable"><thead id="weeklyHead"></thead><tbody id="weeklyBody"></tbody></table>
+        </div>
+    </div>
+    <!-- 每月汇总（可折叠） -->
+    <div>
+        <div class="fold-header" id="monthlyFold">📊 每月汇总（次数/公里/罚款）▼</div>
+        <div id="monthlyContent" class="fold-content">
+            <table id="monthlyTable"><thead id="monthlyHead"></thead><tbody id="monthlyBody"></tbody></table>
+        </div>
+    </div>
+    <footer>✏️ 普通用户只能修改今天的数据；管理员登录后可修改任意日期。<br>🔐 重置数据需要管理员密码（12345678）</footer>
+</div>
+
+<script>
+    // ==================== 请替换为你的 Firebase 配置 ====================
+const firebaseConfig = {
+  apiKey: "AIzaSyDtf5cSSj3KvL4kfdiMASUr9hUbL9vdCH4",
+  authDomain: "running-check-list.firebaseapp.com",
+  databaseURL: "https://running-check-list-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "running-check-list",
+  storageBucket: "running-check-list.firebasestorage.app",
+  messagingSenderId: "28205328610",
+  appId: "1:28205328610:web:509f99556da48d5d1416bb"
+};
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const dataRef = db.ref("runningData");
+
+    // ==================== 固定配置 ====================
+    const NAMES = ["杨", "刘", "吕", "慧", "吴", "蔡", "于", "丁"];
+    const START = new Date(2026, 4, 4);
+    const END = new Date(2026, 7, 31);
+    const REQUIRED_WEEKLY = 3;
+    const FINE_PER_MISS = 250;
+
+    // 生成日期列表
+    const DATE_LIST = [];
+    let cur = new Date(START);
+    while (cur <= END) {
+        DATE_LIST.push(new Date(cur));
+        cur.setDate(cur.getDate() + 1);
+    }
+
+    // 周区间
+    function getWeeks() {
+        let weeks = [];
+        let ws = new Date(START);
+        while (ws.getDay() !== 1) ws.setDate(ws.getDate() - 1);
+        let weekStart = new Date(ws);
+        while (weekStart <= END) {
+            let weekEnd = new Date(weekStart);
+            weekEnd.setDate(weekStart.getDate() + 6);
+            if (weekEnd > END) weekEnd = new Date(END);
+            weeks.push({
+                start: new Date(weekStart),
+                end: new Date(weekEnd),
+                label: `${weekStart.getMonth()+1}/${weekStart.getDate()}-${weekEnd.getMonth()+1}/${weekEnd.getDate()}`
+            });
+            weekStart.setDate(weekStart.getDate() + 7);
+        }
+        return weeks;
+    }
+    const WEEKS = getWeeks();
+    const MONTHS = [
+        { year: 2026, month: 5, name: "5月" },
+        { year: 2026, month: 6, name: "6月" },
+        { year: 2026, month: 7, name: "7月" },
+        { year: 2026, month: 8, name: "8月" }
+    ];
+
+    // 数据结构
+    let runData = Array(NAMES.length).fill().map(() => Array(DATE_LIST.length).fill(""));
+    let isRemoteUpdate = false;
+
+    // 管理员状态
+    let isAdmin = false;
+    const ADMIN_PASSWORD = "12345678";
+
+    // 判断某个日期是否可编辑（普通用户仅今天；管理员全部可编辑）
+    function isEditableDate(cellDate) {
+        if (isAdmin) return true;
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const cell = new Date(cellDate);
+        cell.setHours(0, 0, 0, 0);
+        const diffDays = Math.floor((today - cell) / (1000 * 3600 * 24));
+        return diffDays === 0; // 仅当天
+    }
+
+    // 更新界面上的模式显示
+    function updateModeDisplay() {
+        const modeSpan = document.getElementById('modeDisplay');
+        const adminBtn = document.getElementById('adminLoginBtn');
+        if (isAdmin) {
+            modeSpan.innerHTML = '👑 管理员模式（可修改任意日期）';
+            adminBtn.textContent = '🚪 退出管理员';
+            adminBtn.classList.add('active');
+        } else {
+            modeSpan.innerHTML = '👤 普通用户模式（仅可修改今天）';
+            adminBtn.textContent = '👑 管理员登录';
+            adminBtn.classList.remove('active');
+        }
+        // 刷新所有输入框的启用/禁用状态
+        for (let i=0; i<NAMES.length; i++) {
+            for (let j=0; j<DATE_LIST.length; j++) {
+                const input = document.querySelector(`.run-input[data-row='${i}'][data-col='${j}']`);
+                if (input) {
+                    const editable = isEditableDate(DATE_LIST[j]);
+                    input.disabled = !editable;
+                    if (!editable) input.style.backgroundColor = "#f5f5f5";
+                    else input.style.backgroundColor = "";
+                }
+            }
+        }
+    }
+
+    // 管理员登录/退出
+    function adminLogin() {
+        if (isAdmin) {
+            // 退出管理员
+            isAdmin = false;
+            updateModeDisplay();
+            alert("已退出管理员模式，回到普通用户权限。");
+        } else {
+            const pwd = prompt("请输入管理员密码：");
+            if (pwd === ADMIN_PASSWORD) {
+                isAdmin = true;
+                updateModeDisplay();
+                alert("管理员登录成功！现在可以修改任意日期的数据。");
+            } else {
+                alert("密码错误，无法登录管理员。");
+            }
+        }
+    }
+
+    // ==================== 统计函数 ====================
+    function getWeekValidCount(personIdx, weekIdx) {
+        const week = WEEKS[weekIdx];
+        let cnt = 0;
+        for (let d=0; d<DATE_LIST.length; d++) {
+            const date = DATE_LIST[d];
+            if (date >= week.start && date <= week.end) {
+                let val = runData[personIdx][d];
+                let num = (val !== "" && !isNaN(parseFloat(val))) ? parseFloat(val) : null;
+                if (num !== null && num >= 3) cnt++;
+            }
+        }
+        return cnt;
+    }
+
+    function getMonthStats(personIdx, monthObj) {
+        const { year, month } = monthObj;
+        let totalValid = 0, totalDist = 0;
+        for (let d=0; d<DATE_LIST.length; d++) {
+            const date = DATE_LIST[d];
+            if (date.getFullYear() === year && date.getMonth()+1 === month) {
+                let val = runData[personIdx][d];
+                let num = (val !== "" && !isNaN(parseFloat(val))) ? parseFloat(val) : null;
+                if (num !== null && num >= 3) {
+                    totalValid++;
+                    totalDist += num;
+                } else if (num !== null && num > 0) totalDist += num;
+            }
+        }
+        let totalFine = 0;
+        for (let w=0; w<WEEKS.length; w++) {
+            const weekStart = WEEKS[w].start;
+            if (weekStart.getFullYear() === year && weekStart.getMonth()+1 === month) {
+                let valid = getWeekValidCount(personIdx, w);
+                let miss = Math.max(0, REQUIRED_WEEKLY - valid);
+                totalFine += miss * FINE_PER_MISS;
+            }
+        }
+        return { totalValid, totalDist: totalDist.toFixed(1), totalFine };
+    }
+
+    function getTotalFine(personIdx) {
+        let total = 0;
+        for (let w=0; w<WEEKS.length; w++) {
+            let valid = getWeekValidCount(personIdx, w);
+            let miss = Math.max(0, REQUIRED_WEEKLY - valid);
+            total += miss * FINE_PER_MISS;
+        }
+        return total;
+    }
+
+    // ==================== UI 更新 ====================
+    function updateCellUI(row, col) {
+        const td = document.getElementById(`td_${row}_${col}`);
+        if (!td) return;
+        const val = runData[row][col];
+        const num = (val !== "" && !isNaN(parseFloat(val))) ? parseFloat(val) : null;
+        const isValid = (num !== null && num >= 3);
+        const oldBadge = td.querySelector('.invalid-badge');
+        if (oldBadge) oldBadge.remove();
+        td.classList.remove('td-invalid');
+        const input = td.querySelector('.run-input');
+        if (input) {
+            input.style.backgroundColor = "";
+            input.style.color = "";
+        }
+        if (num !== null && !isValid && val !== "") {
+            td.classList.add('td-invalid');
+            const badge = document.createElement('span');
+            badge.className = 'invalid-badge';
+            badge.innerText = '无效';
+            td.appendChild(badge);
+            if (input) {
+                input.style.backgroundColor = "#ffe0df";
+                input.style.color = "#b91c1c";
+            }
+        }
+        if (input && input.value !== String(val === "" ? "" : val)) {
+            input.value = (val === "" ? "" : val);
+        }
+        // 根据日期和权限禁用/启用
+        const editable = isEditableDate(DATE_LIST[col]);
+        if (input) {
+            input.disabled = !editable;
+            if (!editable) input.style.backgroundColor = "#f5f5f5";
+        }
+    }
+
+    function updateMainStats(row) {
+        let totalValid = 0, totalDist = 0;
+        for (let d=0; d<DATE_LIST.length; d++) {
+            let val = runData[row][d];
+            let num = (val !== "" && !isNaN(parseFloat(val))) ? parseFloat(val) : null;
+            if (num !== null && num >= 3) {
+                totalValid++;
+                totalDist += num;
+            } else if (num !== null && num > 0) totalDist += num;
+        }
+        document.getElementById(`totalCnt_${row}`).innerText = totalValid;
+        document.getElementById(`totalDist_${row}`).innerText = totalDist.toFixed(1);
+        document.getElementById(`totalFine_${row}`).innerText = getTotalFine(row);
+    }
+
+    function refreshWeeklyTable() {
+        const thead = document.getElementById('weeklyHead');
+        const tbody = document.getElementById('weeklyBody');
+        if (!thead || !tbody) return;
+        let header = '<tr><th>姓名</th>';
+        for (let w of WEEKS) header += `<th colspan="2">${w.label}</th>`;
+        header += '</tr>';
+        let sub = '<tr><th></th>';
+        for (let i=0;i<WEEKS.length;i++) sub += '<th>次数</th><th>罚款</th>';
+        sub += '</tr>';
+        thead.innerHTML = header + sub;
+        let html = '';
+        for (let p=0; p<NAMES.length; p++) {
+            html += `<tr><td class="name-col">${NAMES[p]}${'</td>'}`;
+            for (let w=0; w<WEEKS.length; w++) {
+                let valid = getWeekValidCount(p, w);
+                let fine = Math.max(0, REQUIRED_WEEKLY - valid) * FINE_PER_MISS;
+                html += `<td class="stat-cell">${valid}</td><td class="fine-cell">${fine}</td>`;
+            }
+            html += `</tr>`;
+        }
+        tbody.innerHTML = html;
+    }
+
+    function refreshMonthlyTable() {
+        const thead = document.getElementById('monthlyHead');
+        const tbody = document.getElementById('monthlyBody');
+        let header = '<tr><th>姓名</th>';
+        for (let m of MONTHS) header += `<th colspan="3">${m.name}</th>`;
+        header += '</tr>';
+        let sub = '<tr><th></th>';
+        for (let i=0;i<MONTHS.length;i++) sub += '<th>次数</th><th>公里</th><th>罚款</th>';
+        sub += '</tr>';
+        thead.innerHTML = header + sub;
+        let html = '';
+        for (let p=0; p<NAMES.length; p++) {
+            html += `<tr><td class="name-col">${NAMES[p]}${'</td>'}`;
+            for (let m=0; m<MONTHS.length; m++) {
+                let stats = getMonthStats(p, MONTHS[m]);
+                html += `<td class="stat-cell">${stats.totalValid}</td><td class="stat-cell">${stats.totalDist}</td><td class="total-fine">${stats.totalFine}</td>`;
+            }
+            html += `</tr>`;
+        }
+        tbody.innerHTML = html;
+    }
+
+    function refreshAllUI() {
+        for (let i=0; i<NAMES.length; i++) {
+            for (let j=0; j<DATE_LIST.length; j++) {
+                updateCellUI(i, j);
+            }
+            updateMainStats(i);
+        }
+        refreshWeeklyTable();
+        refreshMonthlyTable();
+    }
+
+    // ==================== 修改数据（带时间限制，管理员绕过） ====================
+    function setRunData(row, col, newValue) {
+        const cellDate = DATE_LIST[col];
+        if (!isEditableDate(cellDate)) {
+            const input = document.querySelector(`.run-input[data-row='${row}'][data-col='${col}']`);
+            if (input) input.value = (runData[row][col] === "" ? "" : runData[row][col]);
+            alert("⚠️ 该日期不可修改！普通用户只能修改今天的数据，管理员登录后可修改任意日期。");
+            return;
+        }
+        let sanitized = newValue.trim();
+        let finalVal = "";
+        if (sanitized !== "") {
+            let num = parseFloat(sanitized);
+            if (!isNaN(num) && num >= 0) finalVal = Math.round(num * 10) / 10;
+            else finalVal = "";
+        }
+        if (runData[row][col] === finalVal) return;
+        runData[row][col] = finalVal;
+        let updateObj = {};
+        updateObj[`${row}_${col}`] = finalVal;
+        dataRef.update(updateObj);
+        updateCellUI(row, col);
+        updateMainStats(row);
+        refreshWeeklyTable();
+        refreshMonthlyTable();
+    }
+
+    // 重置所有数据（需要管理员密码）
+    function resetAllData() {
+        const pwd = prompt("重置全部数据需要管理员密码：");
+        if (pwd !== ADMIN_PASSWORD) {
+            alert("密码错误，无权重置数据！");
+            return;
+        }
+        if (!confirm("⚠️ 警告：这将清除所有跑步数据，所有人同步清空。确定吗？")) return;
+        let updates = {};
+        for (let i=0; i<NAMES.length; i++) {
+            for (let j=0; j<DATE_LIST.length; j++) {
+                updates[`${i}_${j}`] = "";
+            }
+        }
+        dataRef.update(updates);
+        for (let i=0; i<NAMES.length; i++) {
+            for (let j=0; j<DATE_LIST.length; j++) {
+                runData[i][j] = "";
+            }
+        }
+        refreshAllUI();
+    }
+
+    // ==================== 构建主表 ====================
+    function buildMainTable() {
+        const thead = document.getElementById('tableHead');
+        const tbody = document.getElementById('tableBody');
+        let headerHtml = '<tr><th class="name-col">姓名</th>';
+        for (let d of DATE_LIST) {
+            let md = `${d.getMonth()+1}/${d.getDate()}`;
+            let wd = ['日','一','二','三','四','五','六'][d.getDay()];
+            headerHtml += `<th class="date-col">${md}<br><span style="font-size:10px;">(${wd})</span></th>`;
+        }
+        headerHtml += '<th>总有效次数</th><th>总公里数</th><th>总罚款(元)</th>';
+        headerHtml += '</tr>';
+        thead.innerHTML = headerHtml;
+
+        let bodyHtml = '';
+        for (let i=0; i<NAMES.length; i++) {
+            bodyHtml += `<tr id="row_${i}">`;
+            bodyHtml += `<td class="name-col">${NAMES[i]}${'</td>'}`;
+            for (let j=0; j<DATE_LIST.length; j++) {
+                let val = runData[i][j];
+                let disabledAttr = isEditableDate(DATE_LIST[j]) ? "" : "disabled";
+                bodyHtml += `<td id="td_${i}_${j}" style="position:relative; padding:4px;">
+                                <input type="number" step="0.1" class="run-input" value="${val === "" ? "" : val}" data-row="${i}" data-col="${j}" ${disabledAttr}>
+                              </td>`;
+            }
+            bodyHtml += `<td id="totalCnt_${i}" class="stat-cell">0</td>
+                         <td id="totalDist_${i}" class="stat-cell">0</td>
+                         <td id="totalFine_${i}" class="total-fine">0</td>`;
+            bodyHtml += `</tr>`;
+        }
+        tbody.innerHTML = bodyHtml;
+
+        // 绑定事件
+        for (let i=0; i<NAMES.length; i++) {
+            for (let j=0; j<DATE_LIST.length; j++) {
+                const input = document.querySelector(`.run-input[data-row='${i}'][data-col='${j}']`);
+                if (input) {
+                    input.addEventListener('change', function(e) {
+                        if (isRemoteUpdate) return;
+                        setRunData(i, j, e.target.value);
+                    });
+                }
+            }
+        }
+        refreshAllUI();
+    }
+
+    // ==================== Firebase 实时监听 ====================
+    function listenToFirebase() {
+        dataRef.on('value', (snapshot) => {
+            const data = snapshot.val() || {};
+            isRemoteUpdate = true;
+            let changed = false;
+            for (let i=0; i<NAMES.length; i++) {
+                for (let j=0; j<DATE_LIST.length; j++) {
+                    let key = `${i}_${j}`;
+                    if (data.hasOwnProperty(key) && data[key] !== runData[i][j]) {
+                        runData[i][j] = data[key];
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) {
+                refreshAllUI();
+                for (let i=0; i<NAMES.length; i++) {
+                    for (let j=0; j<DATE_LIST.length; j++) {
+                        const input = document.querySelector(`.run-input[data-row='${i}'][data-col='${j}']`);
+                        if (input) {
+                            if (input.value !== String(runData[i][j] === "" ? "" : runData[i][j])) {
+                                input.value = (runData[i][j] === "" ? "" : runData[i][j]);
+                            }
+                            const editable = isEditableDate(DATE_LIST[j]);
+                            input.disabled = !editable;
+                            if (!editable) input.style.backgroundColor = "#f5f5f5";
+                            else input.style.backgroundColor = "";
+                        }
+                    }
+                }
+            }
+            isRemoteUpdate = false;
+        });
+    }
+
+    // ==================== 导出 Excel ====================
+    function exportToExcel() {
+        let mainSheet = [];
+        let mainHeader = ["姓名"];
+        for (let d of DATE_LIST) mainHeader.push(`${d.getMonth()+1}/${d.getDate()}`);
+        mainHeader.push("总有效次数", "总公里数", "总罚款(元)");
+        mainSheet.push(mainHeader);
+        for (let i=0; i<NAMES.length; i++) {
+            let row = [NAMES[i]];
+            for (let j=0; j<DATE_LIST.length; j++) {
+                let val = runData[i][j];
+                let num = (val !== "" && !isNaN(parseFloat(val))) ? parseFloat(val) : null;
+                if (num !== null && num < 3) row.push("无效");
+                else if (num !== null) row.push(num);
+                else row.push("");
+            }
+            row.push(document.getElementById(`totalCnt_${i}`).innerText);
+            row.push(document.getElementById(`totalDist_${i}`).innerText);
+            row.push(document.getElementById(`totalFine_${i}`).innerText);
+            mainSheet.push(row);
+        }
+
+        let weeklySheet = [];
+        let weeklyHeader = ["姓名"];
+        for (let w of WEEKS) weeklyHeader.push(`${w.label}次数`, `${w.label}罚款`);
+        weeklySheet.push(weeklyHeader);
+        for (let p=0; p<NAMES.length; p++) {
+            let row = [NAMES[p]];
+            for (let w=0; w<WEEKS.length; w++) {
+                let valid = getWeekValidCount(p, w);
+                let fine = Math.max(0, REQUIRED_WEEKLY - valid) * FINE_PER_MISS;
+                row.push(valid, fine);
+            }
+            weeklySheet.push(row);
+        }
+
+        let monthlySheet = [];
+        let monthlyHeader = ["姓名"];
+        for (let m of MONTHS) monthlyHeader.push(`${m.name}有效次数`, `${m.name}总公里数`, `${m.name}总罚款`);
+        monthlySheet.push(monthlyHeader);
+        for (let p=0; p<NAMES.length; p++) {
+            let row = [NAMES[p]];
+            for (let m=0; m<MONTHS.length; m++) {
+                let stats = getMonthStats(p, MONTHS[m]);
+                row.push(stats.totalValid, stats.totalDist, stats.totalFine);
+            }
+            monthlySheet.push(row);
+        }
+
+        const ws1 = XLSX.utils.aoa_to_sheet(mainSheet);
+        const ws2 = XLSX.utils.aoa_to_sheet(weeklySheet);
+        const ws3 = XLSX.utils.aoa_to_sheet(monthlySheet);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws1, "打卡明细");
+        XLSX.utils.book_append_sheet(wb, ws2, "每周汇总");
+        XLSX.utils.book_append_sheet(wb, ws3, "每月汇总");
+        XLSX.writeFile(wb, `跑步打卡表_2026.5.4-8.31.xlsx`);
+    }
+
+    // 折叠功能
+    function initFold() {
+        const weeklyHeader = document.getElementById('weeklyFold');
+        const weeklyCont = document.getElementById('weeklyContent');
+        const monthlyHeader = document.getElementById('monthlyFold');
+        const monthlyCont = document.getElementById('monthlyContent');
+        weeklyHeader.addEventListener('click', () => {
+            weeklyCont.classList.toggle('collapsed');
+            weeklyHeader.innerHTML = weeklyCont.classList.contains('collapsed') ? "📆 每周汇总（有效次数/罚款）▶" : "📆 每周汇总（有效次数/罚款）▼";
+        });
+        monthlyHeader.addEventListener('click', () => {
+            monthlyCont.classList.toggle('collapsed');
+            monthlyHeader.innerHTML = monthlyCont.classList.contains('collapsed') ? "📊 每月汇总（次数/公里/罚款）▶" : "📊 每月汇总（次数/公里/罚款）▼";
+        });
+    }
+
+    // 鼓励语
+    const quotes = ["🏅 每一步都算数，坚持就是胜利！", "🌞 跑步分泌多巴胺，快乐一整天～", "💪 今天的3公里，是明天更强壮的自己！", "🍃 别让懒惰打败你，跑起来就有风。", "🎯 每周三次，目标就在眼前！", "🌟 跑过的路不会骗你，健康是最好的回报。"];
+    document.getElementById('encouragement').innerText = quotes[Math.floor(Math.random()*quotes.length)];
+
+    // 启动
+    buildMainTable();
+    listenToFirebase();
+    initFold();
+    document.getElementById('exportExcelBtn').addEventListener('click', exportToExcel);
+    document.getElementById('resetAllBtn').addEventListener('click', resetAllData);
+    document.getElementById('adminLoginBtn').addEventListener('click', adminLogin);
+</script>
+</body>
+</html>
